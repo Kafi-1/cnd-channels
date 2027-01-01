@@ -190,3 +190,5 @@ export default {
     }
   },
 };
+
+// Deployment trigger: 2027-01-01 — verify Cloudflare Workers Builds sync.
