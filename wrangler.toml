@@ -1,0 +1,13 @@
+name = "cnd-channels"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "CHANNELS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# Optional private service binding to the companion channels-proxy Worker.
+# Uncomment after deploying that Worker in the same Cloudflare account.
+# [[services]]
+# binding = "CHANNEL_PROXY"
+# service = "channels-proxy"
