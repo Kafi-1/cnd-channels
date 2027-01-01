@@ -81,7 +81,7 @@ async function upstreamFetch(request, url, env) {
   return new Response(upstream.body, { status: upstream.status, headers: { ...Object.fromEntries(out), ...cors } });
 }
 
-const adminPage = \`<!doctype html>
+const adminPage = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1511"><title>KaFi CND · Dashboard</title>
 <style>
@@ -123,7 +123,7 @@ async function testChannel(ch,b){b.disabled=true;try{const r=await fetch(ch.outp
 function parseM3U(raw){const lines=raw.split(/\\r?\\n/),out=[];let name='';for(const rawLine of lines){const line=rawLine.trim();if(!line)continue;if(line.startsWith('#EXTINF')){const comma=line.lastIndexOf(',');const title=comma>=0?line.slice(comma+1).trim():'';const m=line.match(/tvg-name="([^"]+)"/i);name=(m&&m[1])||title;continue}if(line.startsWith('#'))continue;let label=name,link=line;if(line.includes('|')){const p=line.split('|');label=p.shift().trim();link=p.join('|').trim()}if(/^https?:\\/\\//i.test(link)){if(!label){try{const u=new URL(link);label=u.pathname.split('/').filter(Boolean).pop()||u.hostname;label=label.replace(/\\.m3u8?$/i,'')}catch{label='channel-'+(out.length+1)}}out.push({slug:slugify(label),url:link});name=''}}return out}
 async function bulkImport(){const b=$('import');try{if(!token.value.trim())throw new Error('Connect with admin token first.');const items=parseM3U($('bulk').value);if(!items.length)throw new Error('No valid HTTP/HTTPS stream links found.');b.disabled=true;$('bulkMessage').textContent='Importing '+items.length+' channel(s)…';let ok=0,fail=[];for(const item of items){try{await api('/admin/channels/'+encodeURIComponent(item.slug),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:item.url})});ok++}catch(e){fail.push(item.slug+': '+e.message)}}$('bulkMessage').textContent='Imported '+ok+' / '+items.length+(fail.length?'\\nFailed:\\n'+fail.join('\\n'):' channel(s) successfully.');await load()}catch(e){$('bulkMessage').textContent='Import failed: '+e.message;$('bulkMessage').className='message error'}finally{b.disabled=false}}
 $('load').onclick=load;$('connect').onclick=load;$('refreshTop').onclick=load;$('save').onclick=save;$('import').onclick=bulkImport;$('cancelEdit').onclick=resetForm;$('newChannel').onclick=()=>{resetForm();$('editor').scrollIntoView({behavior:'smooth'})};$('search').oninput=render;
-</script></body></html>\`;
+</script></body></html>`;
 
 
 async function handle(request, env) {
