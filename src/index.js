@@ -26,6 +26,23 @@ function absoluteHttpUrl(value) {
 function proxyUrl(slug, url) {
   return `/channels/${slug}/proxy?url=${encodeURIComponent(url)}`;
 }
+function playlistHosts(text, sourceUrl) {
+  const hosts = new Set();
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const values = trimmed.startsWith("#")
+      ? [...trimmed.matchAll(/URI="([^"]+)"/g)].map((m) => m[1])
+      : [trimmed];
+    for (const value of values) {
+      try {
+        const resolved = new URL(value, sourceUrl);
+        if (["http:", "https:"].includes(resolved.protocol)) hosts.add(resolved.hostname.toLowerCase());
+      } catch {}
+    }
+  }
+  return [...hosts];
+}
 function rewritePlaylist(text, sourceUrl, slug) {
   return text.split(/\r?\n/).map((line) => {
     const trimmed = line.trim();
@@ -94,8 +111,9 @@ async function handle(request, env) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return response(null, 204);
   if (url.pathname === "/admin" && request.method === "GET") return response(adminPage, 200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-  if (!env.CHANNELS) return response("Missing Cloudflare KV binding: CHANNELS", 503);
   const admin = url.pathname.match(/^\/admin\/channels\/([a-z0-9-]+)$/);
+  if (admin && !env.CHANNELS) return response("Missing Cloudflare KV binding: CHANNELS", 503);
+  if (!admin && !env.CHANNELS) return response("Missing Cloudflare KV binding: CHANNELS", 503);
   if (admin) {
     if (!env.ADMIN_TOKEN || request.headers.get("authorization") !== `Bearer ${env.ADMIN_TOKEN}`) return response("Unauthorized", 401);
     const slug = admin[1];
@@ -126,9 +144,14 @@ async function handle(request, env) {
   if (action === "index.m3u8") {
     const upstream = await upstreamFetch(request, config.url, env);
     if (!upstream.ok) return response(`Upstream returned HTTP ${upstream.status}`, upstream.status);
-    const type = upstream.headers.get("content-type") || "";
+    if (request.method === "HEAD") return response(null, upstream.status, {
+      "content-type": "application/vnd.apple.mpegurl; charset=utf-8",
+      "cache-control": "no-store",
+    });
     const body = await upstream.text();
     if (!body.trimStart().startsWith("#EXTM3U")) return response("Source did not return an HLS playlist", 502);
+    config.allowedHosts = [...new Set([...(config.allowedHosts || []), new URL(config.url).hostname.toLowerCase(), ...playlistHosts(body, config.url)])];
+    await env.CHANNELS.put(slug, JSON.stringify(config));
     return response(rewritePlaylist(body, config.url, slug), 200, {
       "content-type": "application/vnd.apple.mpegurl; charset=utf-8",
       "cache-control": "no-store",
@@ -138,10 +161,20 @@ async function handle(request, env) {
 
   const target = absoluteHttpUrl(url.searchParams.get("url") || "");
   if (!target) return response("Invalid proxy URL", 400);
+  const allowedHosts = new Set([...(config.allowedHosts || []), new URL(config.url).hostname.toLowerCase()]);
+  if (!allowedHosts.has(target.hostname.toLowerCase())) return response("Proxy host is not allowed for this channel", 403);
   const upstream = await upstreamFetch(request, target.href, env);
+  if (!upstream.ok) return upstream;
   const type = upstream.headers.get("content-type") || "";
   if (type.includes("mpegurl") || type.includes("m3u8") || /\.m3u8(?:$|\?)/i.test(target.pathname)) {
+    if (request.method === "HEAD") return response(null, upstream.status, {
+      "content-type": "application/vnd.apple.mpegurl; charset=utf-8",
+      "cache-control": "no-store",
+    });
     const text = await upstream.text();
+    if (!text.trimStart().startsWith("#EXTM3U")) return response("Upstream playlist response was not valid HLS", 502);
+    config.allowedHosts = [...new Set([...(config.allowedHosts || []), ...playlistHosts(text, target.href)])];
+    await env.CHANNELS.put(slug, JSON.stringify(config));
     return response(rewritePlaylist(text, target.href, slug), upstream.status, {
       "content-type": "application/vnd.apple.mpegurl; charset=utf-8",
       "cache-control": "no-store",
