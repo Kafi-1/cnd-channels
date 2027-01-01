@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [[kv_namespaces]]
 binding = "CHANNELS"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "348cc9c2864147b0b772454f89b2ba9a"
 
 # Optional private service binding to the companion channels-proxy Worker.
 # Uncomment after deploying that Worker in the same Cloudflare account.
